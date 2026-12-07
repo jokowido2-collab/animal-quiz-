@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Name of Animal - Interactive English Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Poppins & Nunito -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Pengaturan Dasar & Ramah Layar Sentuh (PID / IFP / Mobile) */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 50%, #fefce8 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            color: #1e293b;
+        }
+
+        .font-poppins {
+            font-family: 'Poppins', sans-serif;
+        }
+
+        /* Kartu Kata yang Diseret (Draggable Word Card) */
+        .word-card {
+            touch-action: none; /* Wajib agar drag & drop mulus di layar sentuh PID/HP */
+            cursor: grab;
+            transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease, background-color 0.2s ease, border-color 0.2s ease;
+            box-shadow: 0 5px 0 #0284c7, 0 8px 15px rgba(2, 132, 199, 0.2);
+        }
+
+        .word-card:hover:not(.used):not(.dragging) {
+            transform: translateY(-3px);
+            box-shadow: 0 7px 0 #0284c7, 0 12px 20px rgba(2, 132, 199, 0.25);
+        }
+
+        .word-card:active:not(.used) {
+            cursor: grabbing;
+        }
+
+        /* Status kartu terpilih via Tap (Fallback klik-pilih ramah PID) */
+        .word-card.selected-tap {
+            background: linear-gradient(135deg, #fef08a 0%, #fde047 100%) !important;
+            border-color: #eab308 !important;
+            color: #854d0e !important;
+            transform: scale(1.06) translateY(-4px);
+            box-shadow: 0 6px 0 #ca8a04, 0 12px 22px rgba(234, 179, 8, 0.4) !important;
+            ring: 4px solid #fde047;
+        }
+
+        /* Kartu saat sedang diseret (Floating Clone) */
+        .drag-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: scale(1.12) rotate(-2deg);
+            box-shadow: 0 18px 32px rgba(0, 0, 0, 0.28), 0 6px 0 #0369a1 !important;
+            opacity: 0.96;
+            transition: none !important;
+        }
+
+        /* Zona Target / Kotak Hewan (Drop Zone) */
+        .drop-card {
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+        }
+
+        .drop-zone-slot {
+            transition: all 0.2s ease;
+            border: 3px dashed #94a3b8;
+            background-color: #f8fafc;
+        }
+
+        .drop-card.drag-over .drop-zone-slot {
+            border-color: #0ea5e9;
+            background-color: #e0f2fe;
+            transform: scale(1.04);
+            box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.25);
+        }
+
+        .drop-card.tap-ready:not(.solved) .drop-zone-slot {
+            border-color: #eab308;
+            background-color: #fefce8;
+            animation: pulse-border 1.4s infinite;
+        }
+
+        /* Status Jawaban Benar */
+        .drop-card.solved {
+            background: linear-gradient(180deg, #ffffff 0%, #dcfce7 100%);
+            border-color: #22c55e !important;
+            box-shadow: 0 8px 20px rgba(34, 197, 94, 0.2);
+        }
+
+        .drop-card.solved .drop-zone-slot {
+            border: 3px solid #16a34a;
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            color: #ffffff;
+            box-shadow: 0 4px 0 #15803d;
+        }
+
+        /* Animasi Getar (Salah) */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            15% { transform: translateX(-10px) rotate(-1deg); }
+            30% { transform: translateX(10px) rotate(1deg); }
+            45% { transform: translateX(-8px); }
+            60% { transform: translateX(8px); }
+            75% { transform: translateX(-4px); }
+            90% { transform: translateX(4px); }
+        }
+
+        .animate-shake {
+            animation: shake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+        }
+
+        .animate-shake .drop-zone-slot {
+            border-color: #ef4444 !important;
+            background-color: #fee2e2 !important;
+            color: #b91c1c !important;
+        }
+
+        /* Animasi Pop (Benar) */
+        @keyframes popSuccess {
+            0% { transform: scale(0.92); }
+            50% { transform: scale(1.06); }
+            100% { transform: scale(1); }
+        }
+
+        .animate-pop {
+            animation: popSuccess 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        @keyframes pulse-border {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.4); }
+            50% { box-shadow: 0 0 0 6px rgba(234, 179, 8, 0); }
+        }
+
+        /* Tombol 3D Interaktif */
+        .btn-3d {
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .btn-3d:active {
+            transform: translateY(3px);
+        }
+
+        /* Footer sesuai gambar referensi */
+        .creator-footer {
+            background: linear-gradient(90deg, #fefce8 0%, #f4fce8 50%, #ecfdf5 100%);
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            border-top: 1px solid rgba(203, 213, 225, 0.45);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+        }
+
+        /* Partikel Konfeti Sederhana */
+        .confetti-piece {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+            z-index: 10000;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between min-h-screen p-2 sm:p-4 md:p-6">
+
+    <!-- Container Utama -->
+    <div class="w-full max-w-6xl mx-auto flex-grow flex flex-col justify-between bg-white/85 backdrop-blur-md rounded-3xl shadow-xl border border-white/80 overflow-hidden">
+        
+        <!-- HEADER & PAPAN SKOR REAL-TIME -->
+        <header class="bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 text-white px-4 py-3 sm:px-6 sm:py-4 shadow-md">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <!-- Judul & Subjudul -->
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-2xl flex items-center justify-center text-3xl sm:text-4xl shadow-inner border border-white/30">
+                        🦁
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl md:text-3xl font-black tracking-tight leading-tight">
+                            Name of Animal
+                        </h1>
+                        <p class="text-xs sm:text-sm text-sky-100 font-medium">
+                            Seret (Drag) atau Ketuk (Tap) nama hewan ke gambar yang tepat!
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Statistik Skor, Progres, Ronde & Tombol Kontrol -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto">
+                    <!-- Ronde -->
+                    <div class="bg-white/15 backdrop-blur-sm border border-white/25 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 text-center min-w-[78px]">
+                        <div class="text-[10px] sm:text-xs uppercase tracking-wider text-sky-100 font-bold">Ronde</div>
+                        <div id="round-display" class="text-base sm:text-xl font-black text-white">1 / 5</div>
+                    </div>
+
+                    <!-- Progres Soal -->
+                    <div class="bg-white/15 backdrop-blur-sm border border-white/25 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 text-center min-w-[85px]">
+                        <div class="text-[10px] sm:text-xs uppercase tracking-wider text-sky-100 font-bold">Soal</div>
+                        <div id="progress-display" class="text-base sm:text-xl font-black text-white">0 / 25</div>
+                    </div>
+
+                    <!-- Skor -->
+                    <div class="bg-amber-400 text-slate-900 border-2 border-amber-200 rounded-2xl px-3.5 py-1.5 sm:px-5 sm:py-2 text-center min-w-[88px] shadow-md">
+                        <div class="text-[10px] sm:text-xs uppercase tracking-wider text-amber-900 font-extrabold">Skor</div>
+                        <div id="score-display" class="text-lg sm:text-2xl font-black leading-none mt-0.5">0</div>
+                    </div>
+
+                    <!-- Tombol Suara (Mute/Unmute) -->
+                    <button id="sound-toggle-btn" onclick="toggleSound()" title="Suara Efek & Pelafalan"
+                        class="btn-3d bg-white/20 hover:bg-white/30 active:bg-white/40 border border-white/30 text-white p-2.5 sm:p-3 rounded-2xl flex items-center justify-center shadow"
+                        aria-label="Toggle Suara">
+                        <span id="sound-icon" class="text-xl sm:text-2xl">🔊</span>
+                    </button>
+
+                    <!-- Tombol Ulang Game -->
+                    <button onclick="confirmResetGame()"
+                        class="btn-3d bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-sm sm:text-base px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl shadow-[0_4px_0_#be123c] flex items-center gap-1.5 cursor-pointer">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>Ulang Game</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress Bar Visual -->
+            <div class="w-full bg-blue-900/40 h-2.5 rounded-full mt-3 overflow-hidden">
+                <div id="progress-bar" class="bg-gradient-to-r from-amber-300 via-yellow-400 to-emerald-400 h-full rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+            </div>
+        </header>
+
+        <!-- BANNER UMPAN BALIK CEPAT (TOAST / STATUS BAR) -->
+        <div id="feedback-banner" class="mx-4 sm:mx-6 mt-3 px-4 py-2.5 rounded-2xl bg-sky-50 border-2 border-sky-200 text-sky-900 flex items-center justify-between gap-2 transition-all duration-300">
+            <div class="flex items-center gap-2.5 text-sm sm:text-base md:text-lg font-bold">
+                <span id="feedback-emoji" class="text-xl sm:text-2xl">💡</span>
+                <span id="feedback-text">Tarik kartu kata ke gambar hewan yang sesuai, atau ketuk kata lalu ketuk kotaknya!</span>
+            </div>
+            <span id="round-badge" class="hidden sm:inline-block text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-sky-200/80 text-sky-800 whitespace-nowrap">
+                +4 Poin / Benar
+            </span>
+        </div>
+
+        <!-- AREA PERMAINAN UTAMA -->
+        <main class="flex-grow px-4 sm:px-6 py-4 flex flex-col justify-between gap-5">
+            
+            <!-- 1. BANK KATA (DRAGGABLE / TAPPABLE WORD CARDS) -->
+            <section aria-label="Pilihan Nama Hewan">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <span>🏷️ Pilihan Nama Hewan (English):</span>
+                    </h2>
+                    <span id="tap-hint" class="text-xs font-bold text-amber-600 hidden">
+                        ✨ Kartu dipilih! Sekarang ketuk kotak hewan di bawah
+                    </span>
+                </div>
+                <div id="word-bank" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3.5 min-h-[64px]">
+                    <!-- Kartu kata di-render via JavaScript -->
+                </div>
+            </section>
+
+            <!-- 2. ZONA DROP HEWAN (5 SOAL PER RONDE) -->
+            <section aria-label="Kartu Gambar Hewan" class="flex-grow flex items-center">
+                <div id="animals-grid" class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                    <!-- 5 Kartu Hewan di-render via JavaScript -->
+                </div>
+            </section>
+
+            <!-- NAVIGASI ANTAR RONDE -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
+                <div class="flex items-center gap-2">
+                    <!-- Indikator titik 5 ronde -->
+                    <div id="round-dots" class="flex items-center gap-2"></div>
+                </div>
+
+                <div class="flex items-center gap-3 ml-auto">
+                    <button id="prev-round-btn" onclick="changeRound(-1)"
+                        class="btn-3d px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl font-extrabold text-sm sm:text-base bg-slate-200 hover:bg-slate-300 text-slate-700 disabled:opacity-40 disabled:pointer-events-none cursor-pointer">
+                        ← Sebelumnya
+                    </button>
+                    <button id="next-round-btn" onclick="changeRound(1)"
+                        class="btn-3d px-5 py-2.5 sm:px-6 sm:py-3 rounded-2xl font-extrabold text-sm sm:text-base bg-emerald-500 hover:bg-emerald-600 text-white shadow-[0_4px_0_#047857] cursor-pointer flex items-center gap-2">
+                        <span id="next-round-label">Ronde Berikutnya →</span>
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <!-- FOOTER PENCIPTA (PERSIS SESUAI REFERENSI GAMBAR) -->
+        <footer class="creator-footer w-full py-3.5 px-4 text-center mt-2">
+            <p class="font-poppins text-sm sm:text-base font-medium text-slate-600 tracking-wide">
+                Created by Joko W © GMES English Jogja
+            </p>
+        </footer>
+    </div>
+
+    <!-- MODAL KONFIRMASI ULANG GAME (Tanpa window.confirm) -->
+    <div id="reset-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-sky-100 animate-pop">
+            <div class="w-16 h-16 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-4xl mx-auto mb-4">
+                🔄
+            </div>
+            <h3 class="text-2xl font-black text-slate-800 mb-2">Ulangi Permainan?</h3>
+            <p class="text-slate-600 text-base mb-6">
+                Skor dan progres semua 25 soal akan direset ke awal dan soal akan diacak kembali.
+            </p>
+            <div class="flex items-center justify-center gap-3">
+                <button onclick="closeResetModal()"
+                    class="btn-3d flex-1 py-3 px-4 rounded-2xl font-extrabold bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer">
+                    Batal
+                </button>
+                <button onclick="resetGame()"
+                    class="btn-3d flex-1 py-3 px-4 rounded-2xl font-extrabold bg-rose-500 hover:bg-rose-600 text-white shadow-[0_4px_0_#be123c] cursor-pointer">
+                    Ya, Ulangi!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL HASIL AKHIR (SELESAI 25 SOAL) -->
+    <div id="result-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-amber-300 animate-pop relative overflow-hidden">
+            <div class="text-5xl sm:text-6xl mb-2" id="result-trophy">🏆</div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-800 mb-1">Permainan Selesai!</h2>
+            <p id="result-predicate" class="text-base sm:text-lg font-extrabold text-emerald-600 mb-4">
+                Luar Biasa! Kamu Menguasai Kosakata Hewan!
+            </p>
+
+            <!-- Bintang Penilaian -->
+            <div id="result-stars" class="flex justify-center gap-2 text-3xl sm:text-4xl mb-5">
+                ⭐⭐⭐
+            </div>
+
+            <!-- Kartu Skor Akhir -->
+            <div class="bg-gradient-to-br from-sky-50 to-indigo-50 border-2 border-sky-200 rounded-2xl p-4 mb-5">
+                <div class="text-xs uppercase tracking-widest font-extrabold text-slate-500">Total Skor Akhir</div>
+                <div class="text-5xl sm:text-6xl font-black text-indigo-600 my-1">
+                    <span id="final-score">100</span><span class="text-2xl text-slate-400">/100</span>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-sky-200/80 text-sm sm:text-base">
+                    <div class="bg-emerald-100/80 text-emerald-800 rounded-xl py-2 px-3 font-extrabold">
+                        ✅ Terjawab Benar: <span id="final-correct">25</span>
+                    </div>
+                    <div class="bg-rose-100/80 text-rose-800 rounded-xl py-2 px-3 font-extrabold">
+                        ❌ Percobaan Salah: <span id="final-wrong">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button onclick="closeResultModal()"
+                    class="btn-3d flex-1 py-3.5 px-5 rounded-2xl font-extrabold text-base bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer">
+                    Lihat Kartu Soal
+                </button>
+                <button onclick="resetGame()"
+                    class="btn-3d flex-1 py-3.5 px-5 rounded-2xl font-extrabold text-base bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-[0_4px_0_#0f766e] cursor-pointer flex items-center justify-center gap-2">
+                    <span>🔄 Main Lagi (Acak Soal)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * BANK DATA 25 KOSAKATA NAMA HEWAN (MATERI BAHASA INGGRIS SMP)
+         * Dilengkapi ilustrasi emoji besar, nama Bahasa Inggris, dan arti Bahasa Indonesia sebagai konteks.
+         */
+        const ANIMALS_DATA = [
+            { id: 1,  en: "Elephant",     idName: "Gajah",          emoji: "🐘", category: "Wild Animal" },
+            { id: 2,  en: "Giraffe",      idName: "Jerapah",        emoji: "🦒", category: "Wild Animal" },
+            { id: 3,  en: "Lion",         idName: "Singa",          emoji: "🦁", category: "Wild Animal" },
+            { id: 4,  en: "Tiger",        idName: "Harimau",        emoji: "🐅", category: "Wild Animal" },
+            { id: 5,  en: "Monkey",       idName: "Monyet",         emoji: "🐒", category: "Wild Animal" },
+            { id: 6,  en: "Zebra",        idName: "Zebra",          emoji: "🦓", category: "Wild Animal" },
+            { id: 7,  en: "Crocodile",    idName: "Buaya",          emoji: "🐊", category: "Reptile" },
+            { id: 8,  en: "Turtle",       idName: "Kura-kura",      emoji: "🐢", category: "Reptile" },
+            { id: 9,  en: "Snake",        idName: "Ular",           emoji: "🐍", category: "Reptile" },
+            { id: 10, en: "Rabbit",       idName: "Kelinci",        emoji: "🐇", category: "Pet / Mammal" },
+            { id: 11, en: "Butterfly",    idName: "Kupu-kupu",      emoji: "🦋", category: "Insect" },
+            { id: 12, en: "Eagle",        idName: "Burung Elang",   emoji: "🦅", category: "Bird" },
+            { id: 13, en: "Owl",          idName: "Burung Hantu",   emoji: "🦉", category: "Bird" },
+            { id: 14, en: "Penguin",      idName: "Penguin",        emoji: "🐧", category: "Bird" },
+            { id: 15, en: "Dolphin",      idName: "Lumba-lumba",    emoji: "🐬", category: "Sea Animal" },
+            { id: 16, en: "Shark",        idName: "Hiu",            emoji: "🦈", category: "Sea Animal" },
+            { id: 17, en: "Whale",        idName: "Paus",           emoji: "🐋", category: "Sea Animal" },
+            { id: 18, en: "Octopus",      idName: "Gurita",         emoji: "🐙", category: "Sea Animal" },
+            { id: 19, en: "Kangaroo",     idName: "Kanguru",        emoji: "🦘", category: "Wild Animal" },
+            { id: 20, en: "Bear",         idName: "Beruang",        emoji: "🐻", category: "Wild Animal" },
+            { id: 21, en: "Rhinoceros",   idName: "Badak",          emoji: "🦏", category: "Wild Animal" },
+            { id: 22, en: "Hippopotamus", idName: "Kuda Nil",       emoji: "🦛", category: "Wild Animal" },
+            { id: 23, en: "Peacock",      idName: "Burung Merak",   emoji: "🦚", category: "Bird" },
+            { id: 24, en: "Camel",        idName: "Unta",           emoji: "🐪", category: "Mammal" },
+            { id: 25, en: "Squirrel",     idName: "Tupai",          emoji: "🐿️", category: "Mammal" }
+        ];
+
+        // Konfigurasi Game
+        const TOTAL_QUESTIONS = 25;
+        const ITEMS_PER_ROUND = 5;
+        const TOTAL_ROUNDS = Math.ceil(TOTAL_QUESTIONS / ITEMS_PER_ROUND);
+        const POINTS_PER_CORRECT = 4; // 25 x 4 = 100 poin
+
+        // State Permainan
+        let gameState = {
+            rounds: [],              // Array berisi 5 array, masing-masing 5 soal
+            roundWordOrders: [],     // Urutan acak pilihan kata di tiap ronde
+            currentRound: 0,         // Indeks ronde aktif (0 - 4)
+            solvedIds: new Set(),    // ID soal yang sudah dijawab benar
+            score: 0,                // Skor saat ini (0 - 100)
+            wrongAttempts: 0,        // Jumlah percobaan salah
+            selectedWordId: null,    // ID kata yang sedang dipilih via Tap (klik-pilih)
+            soundEnabled: true,      // Status audio
+            resultShown: false       // Apakah modal hasil sudah ditampilkan
+        };
+
+        // Variabel Pointer Drag & Drop (Layar Sentuh PID & Mouse)
+        let activeDrag = {
+            isDragging: false,
+            wordId: null,
+            sourceEl: null,
+            ghostEl: null,
+            pointerId: null,
+            startX: 0,
+            startY: 0,
+            offsetX: 0,
+            offsetY: 0,
+            hasMoved: false
+        };
+
+        // Web Audio API Context untuk Efek Suara Tanpa File Eksternal
+        let audioCtx = null;
+
+        function initAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        /**
+         * Efek Suara Ceria (Benar), Buzz Lembut (Salah), atau Fanfare (Selesai)
+         */
+        function playSoundEffect(type) {
+            if (!gameState.soundEnabled) return;
+            try {
+                initAudioContext();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'correct') {
+                    // Chime ceria dua nada naik (C5 -> E5 -> G5)
+                    const notes = [523.25, 659.25, 783.99];
+                    notes.forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+
+                        gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+                        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.08 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.28);
+
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + idx * 0.08);
+                        osc.stop(now + idx * 0.08 + 0.3);
+                    });
+                } else if (type === 'wrong') {
+                    // Buzz lembut dua ketukan turun
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(185, now);
+                    osc.frequency.linearRampToValueAtTime(140, now + 0.25);
+
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'select') {
+                    // Klik ringan saat memilih kartu
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                } else if (type === 'fanfare') {
+                    // Fanfare kemenangan (C5 - E5 - G5 - C6)
+                    const fanfareNotes = [
+                        { f: 523.25, t: 0, d: 0.15 },
+                        { f: 659.25, t: 0.14, d: 0.15 },
+                        { f: 783.99, t: 0.28, d: 0.15 },
+                        { f: 1046.50, t: 0.44, d: 0.55 }
+                    ];
+                    fanfareNotes.forEach(n => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(n.f, now + n.t);
+                        gain.gain.setValueAtTime(0.22, now + n.t);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + n.t);
+                        osc.stop(now + n.t + n.d + 0.05);
+                    });
+                }
+            } catch (e) {
+                console.warn("Audio effect skipped:", e);
+            }
+        }
+
+        /**
+         * Pelafalan Bahasa Inggris menggunakan Web Speech API (Text-to-Speech)
+         */
+        function speakEnglish(text, event) {
+            if (event) {
+                event.stopPropagation();
+            }
+            if (!gameState.soundEnabled) return;
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.9; // Sedikit lebih jelas untuk siswa SMP
+                utterance.pitch = 1.05;
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function toggleSound() {
+            gameState.soundEnabled = !gameState.soundEnabled;
+            const icon = document.getElementById('sound-icon');
+            icon.textContent = gameState.soundEnabled ? '🔊' : '🔇';
+            showFeedback(
+                gameState.soundEnabled ? '🔊' : '🔇',
+                gameState.soundEnabled ? 'Suara efek & pelafalan diaktifkan.' : 'Suara dimatikan.',
+                'info'
+            );
+        }
+
+        /**
+         * Mengacak array (Fisher-Yates Shuffle)
+         */
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        /**
+         * Inisialisasi / Reset Permainan
+         */
+        function initGame() {
+            const shuffledAnimals = shuffleArray(ANIMALS_DATA);
+            gameState.rounds = [];
+            gameState.roundWordOrders = [];
+
+            for (let i = 0; i < TOTAL_ROUNDS; i++) {
+                const slice = shuffledAnimals.slice(i * ITEMS_PER_ROUND, (i + 1) * ITEMS_PER_ROUND);
+                gameState.rounds.push(slice);
+                // Acak urutan kartu kata secara terpisah dari urutan gambar
+                gameState.roundWordOrders.push(shuffleArray(slice));
+            }
+
+            gameState.currentRound = 0;
+            gameState.solvedIds = new Set();
+            gameState.score = 0;
+            gameState.wrongAttempts = 0;
+            gameState.selectedWordId = null;
+            gameState.resultShown = false;
+
+            updateHeaderStats();
+            renderRound();
+            showFeedback('💡', 'Tarik kartu kata ke gambar hewan yang sesuai, atau ketuk kata lalu ketuk kotaknya!', 'info');
+        }
+
+        /**
+         * Render Tampilan Ronde Aktif (Bank Kata & 5 Kartu Hewan)
+         */
+        function renderRound() {
+            const roundItems = gameState.rounds[gameState.currentRound];
+            const wordItems = gameState.roundWordOrders[gameState.currentRound];
+
+            // 1. Render Bank Kata
+            const wordBankEl = document.getElementById('word-bank');
+            wordBankEl.innerHTML = '';
+
+            wordItems.forEach(item => {
+                const isSolved = gameState.solvedIds.has(item.id);
+                const isSelected = gameState.selectedWordId === item.id;
+
+                const wordBtn = document.createElement('div');
+                wordBtn.dataset.wordId = item.id;
+                wordBtn.dataset.wordText = item.en;
+
+                if (isSolved) {
+                    wordBtn.className = 'used bg-slate-200/70 border-2 border-dashed border-slate-300 text-slate-400 rounded-2xl py-3 px-3 text-center font-extrabold text-base sm:text-lg md:text-xl flex items-center justify-center gap-1.5 opacity-60';
+                    wordBtn.innerHTML = `<span>✓</span><span class="line-through">${item.en}</span>`;
+                } else {
+                    wordBtn.className = `word-card bg-gradient-to-b from-sky-400 to-sky-500 border-2 border-sky-300 text-white rounded-2xl py-3 sm:py-3.5 px-3 text-center font-black text-base sm:text-lg md:text-xl flex items-center justify-center gap-2 ${isSelected ? 'selected-tap' : ''}`;
+                    wordBtn.innerHTML = `
+                        <span class="tracking-wide drop-shadow-sm">${item.en}</span>
+                    `;
+                    // Pasang Pointer Events untuk Drag & Drop + Tap Select
+                    attachPointerDragHandlers(wordBtn, item);
+                }
+
+                wordBankEl.appendChild(wordBtn);
+            });
+
+            // Update petunjuk tap
+            const tapHintEl = document.getElementById('tap-hint');
+            if (gameState.selectedWordId !== null) {
+                tapHintEl.classList.remove('hidden');
+            } else {
+                tapHintEl.classList.add('hidden');
+            }
+
+            // 2. Render 5 Kartu Hewan (Drop Zones)
+            const animalsGridEl = document.getElementById('animals-grid');
+            animalsGridEl.innerHTML = '';
+
+            roundItems.forEach((item, index) => {
+                const isSolved = gameState.solvedIds.has(item.id);
+                const questionNumber = gameState.currentRound * ITEMS_PER_ROUND + index + 1;
+
+                const card = document.createElement('div');
+                card.dataset.targetId = item.id;
+                card.className = `drop-card relative bg-white rounded-3xl border-2 ${isSolved ? 'solved border-emerald-500' : 'border-slate-200 hover:border-sky-300'} ${gameState.selectedWordId && !isSolved ? 'tap-ready cursor-pointer' : ''} p-3 sm:p-4 flex flex-row sm:flex-col items-center justify-between gap-3`;
+
+                card.innerHTML = `
+                    <!-- Nomor Soal & Tombol Speaker Pelafalan -->
+                    <div class="w-full flex items-center justify-between sm:mb-1">
+                        <span class="text-xs font-black px-2.5 py-1 rounded-full ${isSolved ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
+                            #${questionNumber}
+                        </span>
+                        <button type="button" onclick="speakEnglish('${item.en}', event)"
+                            title="Dengarkan pelafalan Bahasa Inggris"
+                            class="btn-3d w-9 h-9 sm:w-10 sm:h-10 rounded-full ${isSolved ? 'bg-emerald-500 text-white' : 'bg-sky-100 hover:bg-sky-200 text-sky-700'} flex items-center justify-center text-base sm:text-lg shadow-sm cursor-pointer"
+                            aria-label="Dengarkan pelafalan ${item.en}">
+                            🔊
+                        </button>
+                    </div>
+
+                    <!-- Ilustrasi Visual Emoji Besar -->
+                    <div class="flex flex-col items-center justify-center my-0.5 sm:my-1">
+                        <div class="text-5xl sm:text-6xl md:text-7xl leading-none select-none transform transition-transform duration-300 ${isSolved ? 'scale-110' : 'hover:scale-105'}">
+                            ${item.emoji}
+                        </div>
+                        <!-- Petunjuk Konteks Bahasa Indonesia & Kategori -->
+                        <div class="mt-2 text-center">
+                            <span class="inline-block text-xs sm:text-sm font-extrabold text-slate-700 bg-amber-100/90 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                                ${item.idName}
+                            </span>
+                            <div class="text-[11px] font-semibold text-slate-400 mt-0.5">${item.category}</div>
+                        </div>
+                    </div>
+
+                    <!-- Kotak Drop Target (Slot Jawaban) -->
+                    <div class="drop-zone-slot w-40 sm:w-full min-h-[52px] sm:min-h-[56px] rounded-2xl px-3 py-2 flex items-center justify-center text-center font-black text-base sm:text-lg">
+                        ${isSolved
+                            ? `<div class="flex items-center justify-center gap-1.5 animate-pop">
+                                 <span>✅</span>
+                                 <span>${item.en}</span>
+                               </div>`
+                            : `<span class="text-slate-400 text-xs sm:text-sm font-bold">
+                                 ${gameState.selectedWordId ? 'Ketuk di sini!' : 'Letakkan di sini'}
+                               </span>`
+                        }
+                    </div>
+                `;
+
+                // Mendukung Tap-to-Place (Fallback ramah PID / Touchscreen)
+                card.addEventListener('click', () => {
+                    if (!isSolved && gameState.selectedWordId !== null) {
+                        evaluateAnswer(gameState.selectedWordId, item.id, card);
+                    }
+                });
+
+                animalsGridEl.appendChild(card);
+            });
+
+            updateNavigationUI();
+        }
+
+        /**
+         * POINTER EVENTS DRAG & DROP (100% Mendukung Layar Sentuh PID / IFP, HP, Tablet & Mouse)
+         */
+        function attachPointerDragHandlers(element, item) {
+            element.addEventListener('pointerdown', (e) => {
+                // Hanya proses tombol kiri mouse atau sentuhan jari/stylus
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                if (gameState.solvedIds.has(item.id)) return;
+
+                initAudioContext();
+                e.preventDefault();
+
+                const rect = element.getBoundingClientRect();
+                activeDrag.isDragging = true;
+                activeDrag.wordId = item.id;
+                activeDrag.sourceEl = element;
+                activeDrag.pointerId = e.pointerId;
+                activeDrag.startX = e.clientX;
+                activeDrag.startY = e.clientY;
+                activeDrag.offsetX = e.clientX - rect.left;
+                activeDrag.offsetY = e.clientY - rect.top;
+                activeDrag.hasMoved = false;
+
+                element.setPointerCapture(e.pointerId);
+            });
+
+            element.addEventListener('pointermove', (e) => {
+                if (!activeDrag.isDragging || activeDrag.pointerId !== e.pointerId) return;
+
+                const dx = Math.abs(e.clientX - activeDrag.startX);
+                const dy = Math.abs(e.clientY - activeDrag.startY);
+
+                // Mulai buat elemen melayang jika digeser lebih dari 6px
+                if (!activeDrag.hasMoved && (dx > 6 || dy > 6)) {
+                    activeDrag.hasMoved = true;
+                    createDragGhost(element, e.clientX, e.clientY);
+                    element.style.opacity = '0.35';
+                }
+
+                if (activeDrag.hasMoved && activeDrag.ghostEl) {
+                    activeDrag.ghostEl.style.left = `${e.clientX - activeDrag.offsetX}px`;
+                    activeDrag.ghostEl.style.top = `${e.clientY - activeDrag.offsetY}px`;
+                    highlightDropTargetUnderPointer(e.clientX, e.clientY);
+                }
+            });
+
+            const endDrag = (e) => {
+                if (!activeDrag.isDragging || activeDrag.pointerId !== e.pointerId) return;
+
+                const wasMoved = activeDrag.hasMoved;
+                const draggedWordId = activeDrag.wordId;
+
+                // Bersihkan ghost element & highlight
+                if (activeDrag.ghostEl) {
+                    activeDrag.ghostEl.remove();
+                    activeDrag.ghostEl = null;
+                }
+                if (activeDrag.sourceEl) {
+                    activeDrag.sourceEl.style.opacity = '1';
+                }
+                clearAllDropHighlights();
+
+                if (wasMoved) {
+                    // Cek apakah dilepas di atas salah satu kartu hewan
+                    const targetCard = findDropCardAtPoint(e.clientX, e.clientY);
+                    if (targetCard) {
+                        const targetId = parseInt(targetCard.dataset.targetId, 10);
+                        if (!gameState.solvedIds.has(targetId)) {
+                            evaluateAnswer(draggedWordId, targetId, targetCard);
+                        }
+                    }
+                } else {
+                    // Jika tidak diseret (hanya tap/klik), aktifkan mode Tap-Select
+                    handleWordTapSelect(draggedWordId, item.en);
+                }
+
+                activeDrag.isDragging = false;
+                activeDrag.wordId = null;
+                activeDrag.sourceEl = null;
+                activeDrag.pointerId = null;
+                activeDrag.hasMoved = false;
+            };
+
+            element.addEventListener('pointerup', endDrag);
+            element.addEventListener('pointercancel', endDrag);
+        }
+
+        function createDragGhost(sourceEl, clientX, clientY) {
+            const rect = sourceEl.getBoundingClientRect();
+            const ghost = sourceEl.cloneNode(true);
+            ghost.classList.add('drag-ghost');
+            ghost.style.width = `${rect.width}px`;
+            ghost.style.height = `${rect.height}px`;
+            ghost.style.left = `${clientX - activeDrag.offsetX}px`;
+            ghost.style.top = `${clientY - activeDrag.offsetY}px`;
+            document.body.appendChild(ghost);
+            activeDrag.ghostEl = ghost;
+        }
+
+        function findDropCardAtPoint(x, y) {
+            const dropCards = document.querySelectorAll('.drop-card');
+            for (const card of dropCards) {
+                const rect = card.getBoundingClientRect();
+                // Toleransi area sentuh ekstra 8px agar sangat nyaman di layar PID
+                if (
+                    x >= rect.left - 8 &&
+                    x <= rect.right + 8 &&
+                    y >= rect.top - 8 &&
+                    y <= rect.bottom + 8
+                ) {
+                    return card;
+                }
+            }
+            return null;
+        }
+
+        function highlightDropTargetUnderPointer(x, y) {
+            const dropCards = document.querySelectorAll('.drop-card');
+            dropCards.forEach(card => {
+                const targetId = parseInt(card.dataset.targetId, 10);
+                if (gameState.solvedIds.has(targetId)) {
+                    card.classList.remove('drag-over');
+                    return;
+                }
+                const rect = card.getBoundingClientRect();
+                const isOver = (
+                    x >= rect.left - 8 &&
+                    x <= rect.right + 8 &&
+                    y >= rect.top - 8 &&
+                    y <= rect.bottom + 8
+                );
+                card.classList.toggle('drag-over', isOver);
+            });
+        }
+
+        function clearAllDropHighlights() {
+            document.querySelectorAll('.drop-card').forEach(c => c.classList.remove('drag-over'));
+        }
+
+        /**
+         * Mode Tap-to-Select (Klik/Ketuk Kata lalu Ketuk Kotak)
+         */
+        function handleWordTapSelect(wordId, wordText) {
+            playSoundEffect('select');
+            if (gameState.selectedWordId === wordId) {
+                gameState.selectedWordId = null;
+                showFeedback('💡', 'Pilihan dibatalkan. Tarik atau ketuk kartu nama hewan.', 'info');
+            } else {
+                gameState.selectedWordId = wordId;
+                speakEnglish(wordText);
+                showFeedback('👆', `Kata "${wordText}" dipilih! Sekarang ketuk kotak gambar hewan yang cocok.`, 'info');
+            }
+            renderRound();
+        }
+
+        /**
+         * Evaluasi Jawaban Benar / Salah
+         */
+        function evaluateAnswer(wordId, targetId, cardElement) {
+            const animalObj = ANIMALS_DATA.find(a => a.id === targetId);
+            const chosenWordObj = ANIMALS_DATA.find(a => a.id === wordId);
+
+            if (wordId === targetId) {
+                // JAWABAN BENAR!
+                gameState.solvedIds.add(targetId);
+                gameState.score += POINTS_PER_CORRECT;
+                gameState.selectedWordId = null;
+
+                playSoundEffect('correct');
+                speakEnglish(animalObj.en);
+                spawnMiniConfetti(cardElement);
+
+                updateHeaderStats();
+                renderRound();
+
+                showFeedback(
+                    '🎉',
+                    `Hebat! "${animalObj.en}" artinya ${animalObj.idName} (+${POINTS_PER_CORRECT} Poin)`,
+                    'success'
+                );
+
+                // Cek apakah seluruh 25 soal sudah selesai
+                if (gameState.solvedIds.size === TOTAL_QUESTIONS) {
+                    setTimeout(() => {
+                        showFinalResult();
+                    }, 900);
+                } else {
+                    // Cek apakah semua 5 soal di ronde ini sudah selesai -> otomatis lanjut ke ronde berikutnya yang belum selesai
+                    const currentRoundItems = gameState.rounds[gameState.currentRound];
+                    const isRoundComplete = currentRoundItems.every(item => gameState.solvedIds.has(item.id));
+                    if (isRoundComplete && gameState.currentRound < TOTAL_ROUNDS - 1) {
+                        setTimeout(() => {
+                            // Pastikan masih di ronde yang sama sebelum auto-advance
+                            if (gameState.rounds[gameState.currentRound].every(i => gameState.solvedIds.has(i.id))) {
+                                changeRound(1);
+                                showFeedback('🚀', `Ronde ${gameState.currentRound + 1} dimulai! Lanjutkan!`, 'info');
+                            }
+                        }, 1150);
+                    }
+                }
+            } else {
+                // JAWABAN SALAH!
+                gameState.wrongAttempts += 1;
+                gameState.selectedWordId = null;
+
+                playSoundEffect('wrong');
+                cardElement.classList.remove('animate-shake');
+                void cardElement.offsetWidth; // Trigger reflow agar animasi ulang
+                cardElement.classList.add('animate-shake');
+
+                showFeedback(
+                    '❌',
+                    `Kurang tepat! Itu bukan "${chosenWordObj.en}". Coba perhatikan petunjuknya lagi!`,
+                    'error'
+                );
+
+                setTimeout(() => {
+                    cardElement.classList.remove('animate-shake');
+                    renderRound();
+                }, 520);
+            }
+        }
+
+        /**
+         * Update Tampilan Skor, Progres & Ronde di Header
+         */
+        function updateHeaderStats() {
+            const solvedCount = gameState.solvedIds.size;
+            document.getElementById('score-display').textContent = gameState.score;
+            document.getElementById('progress-display').textContent = `${solvedCount} / ${TOTAL_QUESTIONS}`;
+            document.getElementById('round-display').textContent = `${gameState.currentRound + 1} / ${TOTAL_ROUNDS}`;
+
+            const percentage = Math.round((solvedCount / TOTAL_QUESTIONS) * 100);
+            document.getElementById('progress-bar').style.width = `${percentage}%`;
+        }
+
+        /**
+         * Update Navigasi Ronde & Indikator Titik
+         */
+        function updateNavigationUI() {
+            document.getElementById('round-display').textContent = `${gameState.currentRound + 1} / ${TOTAL_ROUNDS}`;
+
+            const prevBtn = document.getElementById('prev-round-btn');
+            const nextBtn = document.getElementById('next-round-btn');
+            const nextLabel = document.getElementById('next-round-label');
+
+            prevBtn.disabled = gameState.currentRound === 0;
+
+            if (gameState.currentRound === TOTAL_ROUNDS - 1) {
+                nextLabel.textContent = gameState.solvedIds.size === TOTAL_QUESTIONS ? 'Lihat Hasil 🏆' : 'Ronde Terakhir';
+                nextBtn.disabled = gameState.solvedIds.size !== TOTAL_QUESTIONS;
+                nextBtn.classList.toggle('opacity-50', gameState.solvedIds.size !== TOTAL_QUESTIONS);
+            } else {
+                nextLabel.textContent = 'Ronde Berikutnya →';
+                nextBtn.disabled = false;
+                nextBtn.classList.remove('opacity-50');
+            }
+
+            // Render titik indikator 5 ronde
+            const dotsContainer = document.getElementById('round-dots');
+            dotsContainer.innerHTML = '';
+            for (let r = 0; r < TOTAL_ROUNDS; r++) {
+                const roundSolvedCount = gameState.rounds[r].filter(item => gameState.solvedIds.has(item.id)).length;
+                const isComplete = roundSolvedCount === ITEMS_PER_ROUND;
+                const isActive = r === gameState.currentRound;
+
+                const dotBtn = document.createElement('button');
+                dotBtn.type = 'button';
+                dotBtn.onclick = () => {
+                    gameState.currentRound = r;
+                    gameState.selectedWordId = null;
+                    renderRound();
+                };
+                dotBtn.title = `Ronde ${r + 1} (${roundSolvedCount}/${ITEMS_PER_ROUND} selesai)`;
+                dotBtn.className = `h-8 sm:h-9 px-3 rounded-xl font-extrabold text-xs sm:text-sm transition-all cursor-pointer ${
+                    isActive
+                        ? 'bg-indigo-600 text-white shadow-md scale-105'
+                        : isComplete
+                            ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                            : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                }`;
+                dotBtn.textContent = isComplete ? `R${r + 1} ✓` : `R${r + 1}`;
+                dotsContainer.appendChild(dotBtn);
+            }
+        }
+
+        function changeRound(delta) {
+            if (delta === 1 && gameState.currentRound === TOTAL_ROUNDS - 1 && gameState.solvedIds.size === TOTAL_QUESTIONS) {
+                showFinalResult();
+                return;
+            }
+            const targetRound = gameState.currentRound + delta;
+            if (targetRound >= 0 && targetRound < TOTAL_ROUNDS) {
+                gameState.currentRound = targetRound;
+                gameState.selectedWordId = null;
+                renderRound();
+            }
+        }
+
+        /**
+         * Menampilkan Banner Umpan Balik Visual
+         */
+        function showFeedback(emoji, message, type) {
+            const banner = document.getElementById('feedback-banner');
+            const emojiEl = document.getElementById('feedback-emoji');
+            const textEl = document.getElementById('feedback-text');
+
+            emojiEl.textContent = emoji;
+            textEl.textContent = message;
+
+            banner.className = 'mx-4 sm:mx-6 mt-3 px-4 py-2.5 rounded-2xl border-2 flex items-center justify-between gap-2 transition-all duration-300 ';
+            if (type === 'success') {
+                banner.className += 'bg-emerald-50 border-emerald-300 text-emerald-900';
+            } else if (type === 'error') {
+                banner.className += 'bg-rose-50 border-rose-300 text-rose-900';
+            } else {
+                banner.className += 'bg-sky-50 border-sky-200 text-sky-900';
+            }
+        }
+
+        /**
+         * Animasi Partikel Konfeti Mini saat Jawaban Benar
+         */
+        function spawnMiniConfetti(targetEl) {
+            if (!targetEl) return;
+            const rect = targetEl.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const colors = ['#22c55e', '#eab308', '#3b82f6', '#ec4899', '#f97316'];
+
+            for (let i = 0; i < 16; i++) {
+                const piece = document.createElement('div');
+                piece.className = 'confetti-piece';
+                piece.style.backgroundColor = colors[i % colors.length];
+                piece.style.left = `${centerX}px`;
+                piece.style.top = `${centerY}px`;
+                document.body.appendChild(piece);
+
+                const angle = (Math.PI * 2 * i) / 16;
+                const velocity = 55 + Math.random() * 65;
+                const destX = Math.cos(angle) * velocity;
+                const destY = Math.sin(angle) * velocity - 20;
+
+                piece.animate([
+                    { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+                    { transform: `translate(${destX}px, ${destY}px) scale(0.4) rotate(240deg)`, opacity: 0 }
+                ], {
+                    duration: 650,
+                    easing: 'cubic-bezier(0.16, 1, 0.3, 1)'
+                }).onfinish = () => piece.remove();
+            }
+        }
+
+        /**
+         * Modal Konfirmasi & Reset Game
+         */
+        function confirmResetGame() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById('reset-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function resetGame() {
+            closeResetModal();
+            closeResultModal();
+            initGame();
+        }
+
+        /**
+         * Layar Hasil Akhir setelah 25 Soal Selesai
+         */
+        function showFinalResult() {
+            playSoundEffect('fanfare');
+
+            const finalScore = gameState.score;
+            const wrong = gameState.wrongAttempts;
+
+            document.getElementById('final-score').textContent = finalScore;
+            document.getElementById('final-correct').textContent = TOTAL_QUESTIONS;
+            document.getElementById('final-wrong').textContent = wrong;
+
+            const starsEl = document.getElementById('result-stars');
+            const predicateEl = document.getElementById('result-predicate');
+            const trophyEl = document.getElementById('result-trophy');
+
+            if (wrong === 0) {
+                trophyEl.textContent = '🏆';
+                starsEl.textContent = '⭐⭐⭐⭐⭐';
+                predicateEl.textContent = 'Sempurna! Tanpa Kesalahan Sama Sekali!';
+                predicateEl.className = 'text-base sm:text-lg font-extrabold text-emerald-600 mb-4';
+            } else if (wrong <= 5) {
+                trophyEl.textContent = '🥇';
+                starsEl.textContent = '⭐⭐⭐⭐';
+                predicateEl.textContent = 'Sangat Bagus! Kosakata Bahasa Inggrismu Hebat!';
+                predicateEl.className = 'text-base sm:text-lg font-extrabold text-sky-600 mb-4';
+            } else {
+                trophyEl.textContent = '🎖️';
+                starsEl.textContent = '⭐⭐⭐';
+                predicateEl.textContent = 'Bagus! Terus Berlatih Agar Semakin Hafal!';
+                predicateEl.className = 'text-base sm:text-lg font-extrabold text-amber-600 mb-4';
+            }
+
+            const modal = document.getElementById('result-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeResultModal() {
+            const modal = document.getElementById('result-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Jalankan game saat halaman selesai dimuat
+        window.addEventListener('DOMContentLoaded', initGame);
+    </script>
+</body>
+</html>
